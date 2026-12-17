@@ -903,6 +903,15 @@ describe('MenuBar Export Collection menu', () => {
     expect(onExportSellCsv).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Sell to Card Kingdom' })).toBeNull();
   });
+
+  test('clicking Import CSV calls onImportCsv and closes the dropdown', () => {
+    const onImportCsv = vi.fn();
+    render(<MenuBar theme="light" onThemeChange={vi.fn()} onImportCsv={onImportCsv} />);
+    fireEvent.click(screen.getByText('Export Collection'));
+    fireEvent.click(screen.getByRole('button', { name: 'Import CSV' }));
+    expect(onImportCsv).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Import CSV' })).toBeNull();
+  });
 });
 
 describe('MenuBar card search', () => {

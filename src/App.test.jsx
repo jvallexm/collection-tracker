@@ -1094,6 +1094,68 @@ describe('App Import CSV', () => {
     expect(saveCollection).toHaveBeenCalledWith('ktk', { bolt: { qty: 1 } });
   });
 
+  test('preserves existing collection when fetchSetCards returns empty array', async () => {
+    fetchSetCards.mockResolvedValue([]);
+    loadCollection.mockImplementation((code) =>
+      code === 'ktk' ? Promise.resolve({ existing: { qty: 1 } }) : Promise.resolve({}),
+    );
+    await renderApp();
+    triggerFileImport(CSV);
+    await act(async () => {});
+    expect(saveCollection).toHaveBeenCalledWith('ktk', { existing: { qty: 1 } });
+  });
+
+  test('imports foil cards into the foil quantity', async () => {
+    const csvFoil =
+      CSV_HEADER +
+      '\n"2","2","Lightning Bolt","ktk","Near Mint","English","foil","","","1","False","False",""';
+    await renderApp();
+    triggerFileImport(csvFoil);
+    await act(async () => {});
+    expect(saveCollection).toHaveBeenCalledWith('ktk', { bolt: { foil: 2 } });
+  });
+
+  test('skips cards not found by collector number or name', async () => {
+    fetchSetCards.mockResolvedValue([BOLT]);
+    const csvUnknown =
+      CSV_HEADER +
+      '\n"1","1","Unknown Card","ktk","Near Mint","English","","","","999","False","False",""';
+    await renderApp();
+    triggerFileImport(csvUnknown);
+    await act(async () => {});
+    expect(saveCollection).toHaveBeenCalledWith('ktk', {});
+  });
+
+  test('handles import when openSets has not yet loaded', async () => {
+    let resolveOpenSets;
+    loadConfig.mockImplementation((key) => {
+      if (key === 'openSets') return new Promise((r) => { resolveOpenSets = r; });
+      return Promise.resolve(null);
+    });
+    render(<App />);
+    await act(async () => {});
+    triggerFileImport(CSV);
+    await act(async () => {});
+    expect(clearAllCollections).toHaveBeenCalled();
+    resolveOpenSets(null);
+  });
+
+  test('does nothing when file input fires change with no file selected', async () => {
+    await renderApp();
+    fireEvent.change(document.querySelector('input[type="file"]'));
+    await act(async () => {});
+    expect(clearAllCollections).not.toHaveBeenCalled();
+  });
+
+  test('clicking Import CSV menu item triggers the file input', async () => {
+    await renderApp();
+    const input = document.querySelector('input[type="file"]');
+    const clickSpy = vi.spyOn(input, 'click').mockImplementation(() => {});
+    fireEvent.click(screen.getByText('Export Collection'));
+    fireEvent.click(screen.getByRole('button', { name: 'Import CSV' }));
+    expect(clickSpy).toHaveBeenCalled();
+  });
+
   test('falls back to name matching when collector number does not match', async () => {
     fetchSetCards.mockResolvedValue([BOLT]);
     const csvNoNumber =

@@ -126,6 +126,35 @@ describe('parseMoxfieldCsv', () => {
     ]);
   });
 
+  test('defaults collector number to empty string when column is absent', () => {
+    const csv = HEADER + '\n"1","1","Arrow","ktk","Near Mint","English",""';
+    expect(parseMoxfieldCsv(csv)[0].collectorNumber).toBe('');
+  });
+
+  test('skips non-quoted lines', () => {
+    const csv = HEADER + '\nThis is not a valid row';
+    expect(parseMoxfieldCsv(csv)).toEqual([]);
+  });
+
+  test('skips rows with a zero count', () => {
+    const csv =
+      HEADER +
+      '\n"0","0","Arrow","ktk","Near Mint","English","","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)).toEqual([]);
+  });
+
+  test('skips rows with an empty name', () => {
+    const csv =
+      HEADER + '\n"1","1","","ktk","Near Mint","English","","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)).toEqual([]);
+  });
+
+  test('skips rows with an empty set code', () => {
+    const csv =
+      HEADER + '\n"1","1","Arrow","","Near Mint","English","","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)).toEqual([]);
+  });
+
   test('round-trips with buildMoxfieldCsv', () => {
     const cards = [makeCard({ id: 'a', name: 'Arrow', number: '3' })];
     const csv = buildMoxfieldCsv([{ cards, collection: { a: { qty: 2, foil: 1 } } }]);
