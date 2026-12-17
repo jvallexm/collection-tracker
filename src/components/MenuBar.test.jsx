@@ -878,21 +878,21 @@ describe('MenuBar Export Collection menu', () => {
 
   test('Export Collection dropdown is closed by default', () => {
     renderExport();
-    expect(screen.queryByRole('button', { name: 'CSV' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull();
   });
 
-  test('clicking Export Collection opens a dropdown with CSV option', () => {
+  test('clicking Export Collection opens a dropdown with Export CSV option', () => {
     renderExport();
     fireEvent.click(screen.getByText('Export Collection'));
-    expect(screen.getByRole('button', { name: 'CSV' })).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Export CSV' })).not.toBeNull();
   });
 
-  test('clicking CSV calls onExportCsv and closes the dropdown', () => {
+  test('clicking Export CSV calls onExportCsv and closes the dropdown', () => {
     const { onExportCsv } = renderExport();
     fireEvent.click(screen.getByText('Export Collection'));
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(onExportCsv).toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'CSV' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull();
   });
 
   test('clicking Sell to Card Kingdom calls onExportSellCsv and closes the dropdown', () => {

@@ -225,8 +225,12 @@ export async function fetchSetCards(setCode, onPage) {
   return mainCards;
 }
 
+const SCRYFALL_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function fetchCardsByIds(ids) {
-  if (ids.length === 0) return [];
+  const validIds = ids.filter((id) => SCRYFALL_UUID_RE.test(id));
+  if (validIds.length === 0) return [];
+  ids = validIds;
   console.log(
     `[Scryfall] fetchCardsByIds: ${ids.length} ids, ${Math.ceil(ids.length / COLLECTION_BATCH_SIZE)} batches`,
   );

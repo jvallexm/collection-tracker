@@ -1,5 +1,32 @@
 import { sortCards } from './sorting.js';
 
+function parseCSVRow(line) {
+  if (!line.startsWith('"') || !line.endsWith('"')) return null;
+  return line.slice(1, -1).split('","');
+}
+
+/**
+ * Parses a Moxfield-compatible CSV into a flat list of card entries.
+ * @param {string} csvText - CSV text as exported by buildMoxfieldCsv.
+ * @returns {{ name: string, setCode: string, count: number, foil: boolean }[]}
+ */
+export function parseMoxfieldCsv(csvText) {
+  const lines = csvText.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (lines.length < 2) return [];
+  const results = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = parseCSVRow(lines[i]);
+    if (!cols || cols.length < 7) continue;
+    const count = parseInt(cols[0], 10);
+    if (!count || count <= 0) continue;
+    const name = cols[2];
+    const setCode = cols[3].toLowerCase();
+    if (!name || !setCode) continue;
+    results.push({ name, setCode, count, foil: cols[6].toLowerCase() === 'foil' });
+  }
+  return results;
+}
+
 const CSV_HEADER =
   '"Count","Tradelist Count","Name","Edition","Condition","Language","Foil","Tags","Last Modified","Collector Number","Alter","Proxy","Purchase Price"';
 

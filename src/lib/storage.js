@@ -141,6 +141,19 @@ export async function savePartialCards(setCode, cards) {
 }
 
 /**
+ * Removes every entry from the collections store, effectively wiping the entire collection.
+ * @returns {Promise<void>}
+ */
+export async function clearAllCollections() {
+  try {
+    const db = await openDatabase();
+    await db.clear('collections');
+  } catch {
+    // Database unavailable; silently swallow so callers can continue.
+  }
+}
+
+/**
  * Returns all set codes that have a saved collection in IndexedDB.
  * Used to enumerate every set the user has ever tracked cards for.
  * @returns {Promise<string[]>} Array of set codes, e.g. ["ktk", "eld"].

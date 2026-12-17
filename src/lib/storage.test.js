@@ -1,4 +1,5 @@
 import {
+  clearAllCollections,
   deleteCards,
   loadAllCollectionKeys,
   loadCards,
@@ -159,6 +160,20 @@ describe('saveConfig', () => {
   test('does not throw when the database errors', async () => {
     openDatabase.mockRejectedValue(new Error('db error'));
     await expect(saveConfig('theme', 'dark')).resolves.toBeUndefined();
+  });
+});
+
+describe('clearAllCollections', () => {
+  test('clears the collections store', async () => {
+    const db = { ...makeDb(), clear: vi.fn(() => Promise.resolve()) };
+    openDatabase.mockResolvedValue(db);
+    await clearAllCollections();
+    expect(db.clear).toHaveBeenCalledWith('collections');
+  });
+
+  test('does not throw when the database errors', async () => {
+    openDatabase.mockRejectedValue(new Error('db error'));
+    await expect(clearAllCollections()).resolves.toBeUndefined();
   });
 });
 

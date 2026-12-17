@@ -8,6 +8,7 @@ import {
   refreshSetCardPrices,
 } from './lib/scryfall.js';
 import {
+  clearAllCollections,
   deleteCards,
   loadAllCollectionKeys,
   loadCards,
@@ -31,6 +32,7 @@ vi.mock('./lib/scryfall.js', () => ({
   refreshBulkDataIfStale: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock('./lib/storage.js', () => ({
+  clearAllCollections: vi.fn().mockResolvedValue(undefined),
   loadAllCollectionKeys: vi.fn().mockResolvedValue([]),
   loadCollection: vi.fn().mockResolvedValue({}),
   saveCollection: vi.fn().mockResolvedValue(undefined),
@@ -468,36 +470,36 @@ describe('App Export Collection', () => {
     });
   });
 
-  test('clicking CSV loads cards and collection for each open set', async () => {
+  test('clicking Export CSV loads cards and collection for each open set', async () => {
     await renderApp();
     fireEvent.click(screen.getByText('Export Collection'));
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await act(async () => {});
     expect(loadCards).toHaveBeenCalledWith('ktk');
     expect(loadCollection).toHaveBeenCalledWith('ktk');
   });
 
-  test('clicking CSV triggers a file download', async () => {
+  test('clicking Export CSV triggers a file download', async () => {
     await renderApp();
     fireEvent.click(screen.getByText('Export Collection'));
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await act(async () => {});
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test');
   });
 
-  test('clicking CSV works when loadCards returns actual cards', async () => {
+  test('clicking Export CSV works when loadCards returns actual cards', async () => {
     loadCards.mockResolvedValue([
       { id: 'a', name: 'Test Card', number: '1', set: 'KTK', rarity: 'common', cost: '{1}' },
     ]);
     await renderApp();
     fireEvent.click(screen.getByText('Export Collection'));
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await act(async () => {});
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
   });
 
-  test('clicking CSV before openSets resolves falls back to empty array', async () => {
+  test('clicking Export CSV before openSets resolves falls back to empty array', async () => {
     let resolveOpenSets;
     loadConfig.mockImplementation((key) => {
       if (key === 'openSets')
@@ -509,7 +511,7 @@ describe('App Export Collection', () => {
     render(<App />);
     // Export before openSets config resolves — openSets is null
     fireEvent.click(screen.getByText('Export Collection'));
-    fireEvent.click(screen.getByRole('button', { name: 'CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await act(async () => {});
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
     resolveOpenSets(null);
@@ -993,5 +995,95 @@ describe('App AllCardsView price gating', () => {
     fireEvent.click(screen.getByRole('button', { name: 'View all cards' }));
     await act(async () => {});
     expect(screen.queryByText(/network/)).toBeNull();
+  });
+});
+
+describe('App Import CSV', () => {
+  const BOLT = {
+    id: 'bolt',
+    name: 'Lightning Bolt',
+    number: '1',
+    set: 'KTK',
+    rarity: 'common',
+    cost: '{R}',
+    nonfoil: true,
+    foil: true,
+    reserved: false,
+    price: null,
+    priceFoil: null,
+  };
+
+  const CSV_HEADER =
+    '"Count","Tradelist Count","Name","Edition","Condition","Language","Foil","Tags","Last Modified","Collector Number","Alter","Proxy","Purchase Price"';
+  const CSV = `${CSV_HEADER}\n"1","1","Lightning Bolt","ktk","Near Mint","English","","","","","False","False",""`;
+
+  beforeEach(() => {
+    clearAllCollections.mockResolvedValue(undefined);
+    fetchSetCards.mockResolvedValue([BOLT]);
+    loadCollection.mockResolvedValue({});
+  });
+
+  function triggerFileImport(csvText) {
+    const input = document.querySelector('input[type="file"]');
+    const file = new File([csvText], 'collection.csv', { type: 'text/csv' });
+    file.text = () => Promise.resolve(csvText);
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    fireEvent.change(input);
+  }
+
+  test('shows a loading overlay while importing', async () => {
+    let resolveFetch;
+    fetchSetCards.mockReturnValue(new Promise((r) => { resolveFetch = r; }));
+
+    await renderApp();
+    triggerFileImport(CSV);
+    await act(async () => {});
+
+    expect(screen.getByText('Importing collection…')).not.toBeNull();
+
+    await act(async () => { resolveFetch([BOLT]); });
+
+    expect(screen.queryByText('Importing collection…')).toBeNull();
+  });
+
+  test('hides the loading overlay after import finishes', async () => {
+    await renderApp();
+    triggerFileImport(CSV);
+    await act(async () => {});
+    expect(screen.queryByText('Importing collection…')).toBeNull();
+  });
+
+  test('clears all collections after fetching data', async () => {
+    await renderApp();
+    triggerFileImport(CSV);
+    await act(async () => {});
+    expect(clearAllCollections).toHaveBeenCalled();
+  });
+
+  test('saves the imported collection', async () => {
+    await renderApp();
+    triggerFileImport(CSV);
+    await act(async () => {});
+    expect(saveCollection).toHaveBeenCalledWith('ktk', { bolt: { qty: 1 } });
+  });
+
+  test('preserves existing collection when card data cannot be fetched', async () => {
+    fetchSetCards.mockRejectedValue(new Error('network error'));
+    loadCollection.mockImplementation((code) =>
+      code === 'ktk' ? Promise.resolve({ existing: { qty: 2 } }) : Promise.resolve({}),
+    );
+
+    await renderApp();
+    triggerFileImport(CSV);
+    await act(async () => {});
+
+    expect(saveCollection).toHaveBeenCalledWith('ktk', { existing: { qty: 2 } });
+  });
+
+  test('does nothing when CSV has no valid card rows', async () => {
+    await renderApp();
+    triggerFileImport(CSV_HEADER);
+    await act(async () => {});
+    expect(clearAllCollections).not.toHaveBeenCalled();
   });
 });

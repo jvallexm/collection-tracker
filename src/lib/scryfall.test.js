@@ -11,8 +11,16 @@ import {
   refreshSetCardPrices,
 } from './scryfall.js';
 
+const fakeId = (n) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
+const CARD_ID = fakeId(1);
+const CARD_ID2 = fakeId(2);
+const TOK_ID1 = fakeId(3);
+const TOK_ID2 = fakeId(4);
+const NIL_ID = fakeId(5);
+const DFC_ID = fakeId(6);
+
 const rawCard = (overrides) => ({
-  id: 'abc',
+  id: CARD_ID,
   name: 'Abzan Guide',
   rarity: 'rare',
   mana_cost: '{2}{W}{B}{G}',
@@ -34,7 +42,7 @@ describe('buildSearchUrl', () => {
 describe('normalizeCard', () => {
   test('keeps only the fields the app uses and uppercases the set', () => {
     expect(normalizeCard(rawCard())).toEqual({
-      id: 'abc',
+      id: CARD_ID,
       name: 'Abzan Guide',
       rarity: 'rare',
       cost: '{2}{W}{B}{G}',
@@ -514,8 +522,8 @@ describe('refreshSetCardPrices', () => {
   beforeEach(_resetQueueForTesting);
 
   test('updates price and priceFoil from fresh Scryfall data', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: '1.00' }]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: '1.00' }]);
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi
@@ -534,7 +542,7 @@ describe('refreshSetCardPrices', () => {
   test('preserves non-price fields', async () => {
     await saveCards('ktk', [
       {
-        id: 'abc',
+        id: CARD_ID,
         name: 'Abzan Guide',
         rarity: 'rare',
         cost: '{W}',
@@ -544,7 +552,7 @@ describe('refreshSetCardPrices', () => {
         priceFoil: null,
       },
     ]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi
@@ -562,8 +570,8 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('saves merged cards to IDB', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi
@@ -579,9 +587,9 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('skips network fetch and returns cached data when bulk timestamp is fresh', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '1.00', priceFoil: null }]);
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '1.00', priceFoil: null }]);
     await saveCards('tktk', [
-      { id: 'tok1', name: 'Soldier Token', price: '0.10', priceFoil: null },
+      { id: TOK_ID1, name: 'Soldier Token', price: '0.10', priceFoil: null },
     ]);
     await saveConfig('bulkTimestamp', Date.now() - 60 * 60 * 1000);
     const fetchMock = vi.fn();
@@ -595,7 +603,7 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('returns null tokens when bulk is fresh but no token cache exists', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '1.00', priceFoil: null }]);
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '1.00', priceFoil: null }]);
     await saveConfig('bulkTimestamp', Date.now() - 60 * 60 * 1000);
     vi.stubGlobal('fetch', vi.fn());
 
@@ -611,7 +619,7 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('returns cached data unchanged and skips fetch when no cards are owned', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
@@ -623,28 +631,28 @@ describe('refreshSetCardPrices', () => {
 
   test('unowned cards keep their original prices', async () => {
     await saveCards('ktk', [
-      { id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null },
-      { id: 'xyz', name: 'Other Card', price: '1.00', priceFoil: '2.00' },
+      { id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null },
+      { id: CARD_ID2, name: 'Other Card', price: '1.00', priceFoil: '2.00' },
     ]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi
         .fn()
         .mockResolvedValue(
-          collectionResponse([rawCard({ id: 'abc', prices: { usd: '0.75', usd_foil: null } })]),
+          collectionResponse([rawCard({ prices: { usd: '0.75', usd_foil: null } })]),
         ),
     );
 
     const result = await refreshSetCardPrices('ktk');
 
-    expect(result.main.find((c) => c.id === 'xyz').price).toBe('1.00');
-    expect(result.main.find((c) => c.id === 'xyz').priceFoil).toBe('2.00');
+    expect(result.main.find((c) => c.id === CARD_ID2).price).toBe('1.00');
+    expect(result.main.find((c) => c.id === CARD_ID2).priceFoil).toBe('2.00');
   });
 
   test('uses collection endpoint not search endpoint', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
     const fetchMock = vi
       .fn()
       .mockResolvedValue(
@@ -659,22 +667,22 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('updates token card prices and returns them when token cache exists', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
-    await saveCards('tktk', [{ id: 'tok1', name: 'Soldier Token', price: null, priceFoil: null }]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
-    await saveCollection('tktk', { tok1: { qty: 1, foil: 0 } });
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCards('tktk', [{ id: TOK_ID1, name: 'Soldier Token', price: null, priceFoil: null }]);
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
+    await saveCollection('tktk', { [TOK_ID1]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url, opts) => {
         const ids = JSON.parse(opts.body).identifiers.map((i) => i.id);
-        if (ids.includes('abc'))
+        if (ids.includes(CARD_ID))
           return Promise.resolve(
             collectionResponse([rawCard({ prices: { usd: '1.00', usd_foil: null } })]),
           );
-        if (ids.includes('tok1'))
+        if (ids.includes(TOK_ID1))
           return Promise.resolve(
             collectionResponse([
-              rawCard({ id: 'tok1', set: 'tktk', prices: { usd: null, usd_foil: '5.00' } }),
+              rawCard({ id: TOK_ID1, set: 'tktk', prices: { usd: null, usd_foil: '5.00' } }),
             ]),
           );
         return Promise.reject(new Error(`unexpected ids: ${ids}`));
@@ -688,8 +696,8 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('returns null tokens when no token cache exists', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi
@@ -705,25 +713,25 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('preserves token card prices when token card is absent from fresh data', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
     await saveCards('tktk', [
-      { id: 'tok1', name: 'Soldier Token', price: '0.10', priceFoil: null },
-      { id: 'tok2', name: 'Other Token', price: '0.20', priceFoil: null },
+      { id: TOK_ID1, name: 'Soldier Token', price: '0.10', priceFoil: null },
+      { id: TOK_ID2, name: 'Other Token', price: '0.20', priceFoil: null },
     ]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
-    await saveCollection('tktk', { tok1: { qty: 1, foil: 0 }, tok2: { qty: 1, foil: 0 } });
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
+    await saveCollection('tktk', { [TOK_ID1]: { qty: 1, foil: 0 }, [TOK_ID2]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url, opts) => {
         const ids = JSON.parse(opts.body).identifiers.map((i) => i.id);
-        if (ids.includes('abc'))
+        if (ids.includes(CARD_ID))
           return Promise.resolve(
             collectionResponse([rawCard({ prices: { usd: '1.00', usd_foil: null } })]),
           );
-        if (ids.includes('tok1'))
+        if (ids.includes(TOK_ID1))
           return Promise.resolve(
             collectionResponse([
-              rawCard({ id: 'tok1', set: 'tktk', prices: { usd: '0.50', usd_foil: null } }),
+              rawCard({ id: TOK_ID1, set: 'tktk', prices: { usd: '0.50', usd_foil: null } }),
             ]),
           );
         return Promise.reject(new Error(`unexpected ids: ${ids}`));
@@ -732,16 +740,16 @@ describe('refreshSetCardPrices', () => {
 
     const result = await refreshSetCardPrices('ktk');
 
-    expect(result.tokens.find((c) => c.id === 'tok1').price).toBe('0.50');
-    expect(result.tokens.find((c) => c.id === 'tok2').price).toBe('0.20');
+    expect(result.tokens.find((c) => c.id === TOK_ID1).price).toBe('0.50');
+    expect(result.tokens.find((c) => c.id === TOK_ID2).price).toBe('0.20');
   });
 
   test('skips null collection entries when computing owned ids', async () => {
     await saveCards('ktk', [
-      { id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null },
-      { id: 'nil', name: 'Nil Card', price: '0.10', priceFoil: null },
+      { id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null },
+      { id: NIL_ID, name: 'Nil Card', price: '0.10', priceFoil: null },
     ]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 }, nil: null });
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 }, [NIL_ID]: null });
     const fetchMock = vi
       .fn()
       .mockResolvedValue(
@@ -752,29 +760,29 @@ describe('refreshSetCardPrices', () => {
     const result = await refreshSetCardPrices('ktk');
 
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).identifiers).toHaveLength(1);
-    expect(result.main.find((c) => c.id === 'abc').price).toBe('2.00');
-    expect(result.main.find((c) => c.id === 'nil').price).toBe('0.10');
+    expect(result.main.find((c) => c.id === CARD_ID).price).toBe('2.00');
+    expect(result.main.find((c) => c.id === NIL_ID).price).toBe('0.10');
   });
 
   test('skips null token collection entries', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
     await saveCards('tktk', [
-      { id: 'tok1', name: 'Soldier Token', price: '0.10', priceFoil: null },
-      { id: 'tok2', name: 'Other Token', price: '0.20', priceFoil: null },
+      { id: TOK_ID1, name: 'Soldier Token', price: '0.10', priceFoil: null },
+      { id: TOK_ID2, name: 'Other Token', price: '0.20', priceFoil: null },
     ]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
-    await saveCollection('tktk', { tok1: { qty: 1, foil: 0 }, tok2: null });
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
+    await saveCollection('tktk', { [TOK_ID1]: { qty: 1, foil: 0 }, [TOK_ID2]: null });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url, opts) => {
         const ids = JSON.parse(opts.body).identifiers.map((i) => i.id);
-        if (ids.includes('abc'))
+        if (ids.includes(CARD_ID))
           return Promise.resolve(
             collectionResponse([rawCard({ prices: { usd: '1.00', usd_foil: null } })]),
           );
         return Promise.resolve(
           collectionResponse([
-            rawCard({ id: 'tok1', set: 'tktk', prices: { usd: '0.50', usd_foil: null } }),
+            rawCard({ id: TOK_ID1, set: 'tktk', prices: { usd: '0.50', usd_foil: null } }),
           ]),
         );
       }),
@@ -782,16 +790,16 @@ describe('refreshSetCardPrices', () => {
 
     const result = await refreshSetCardPrices('ktk');
 
-    expect(result.tokens.find((c) => c.id === 'tok1').price).toBe('0.50');
-    expect(result.tokens.find((c) => c.id === 'tok2').price).toBe('0.20');
+    expect(result.tokens.find((c) => c.id === TOK_ID1).price).toBe('0.50');
+    expect(result.tokens.find((c) => c.id === TOK_ID2).price).toBe('0.20');
   });
 
   test('returns token cache unchanged when no tokens are owned', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
     await saveCards('tktk', [
-      { id: 'tok1', name: 'Soldier Token', price: '0.10', priceFoil: null },
+      { id: TOK_ID1, name: 'Soldier Token', price: '0.10', priceFoil: null },
     ]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi
@@ -807,15 +815,15 @@ describe('refreshSetCardPrices', () => {
   });
 
   test('returns null tokens when the token fetch throws', async () => {
-    await saveCards('ktk', [{ id: 'abc', name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
-    await saveCards('tktk', [{ id: 'tok1', name: 'Soldier Token', price: null, priceFoil: null }]);
-    await saveCollection('ktk', { abc: { qty: 1, foil: 0 } });
-    await saveCollection('tktk', { tok1: { qty: 1, foil: 0 } });
+    await saveCards('ktk', [{ id: CARD_ID, name: 'Abzan Guide', price: '0.50', priceFoil: null }]);
+    await saveCards('tktk', [{ id: TOK_ID1, name: 'Soldier Token', price: null, priceFoil: null }]);
+    await saveCollection('ktk', { [CARD_ID]: { qty: 1, foil: 0 } });
+    await saveCollection('tktk', { [TOK_ID1]: { qty: 1, foil: 0 } });
     vi.stubGlobal(
       'fetch',
       vi.fn().mockImplementation((url, opts) => {
         const ids = JSON.parse(opts.body).identifiers.map((i) => i.id);
-        if (ids.includes('abc'))
+        if (ids.includes(CARD_ID))
           return Promise.resolve(
             collectionResponse([rawCard({ prices: { usd: '1.00', usd_foil: null } })]),
           );
@@ -902,26 +910,26 @@ describe('fetchCardsByIds', () => {
       vi
         .fn()
         .mockResolvedValue(
-          jsonResponse({ data: [rawCard({ id: 'abc' }), rawCard({ id: 'def', name: 'Other' })] }),
+          jsonResponse({ data: [rawCard(), rawCard({ id: CARD_ID2, name: 'Other' })] }),
         ),
     );
 
     const { fetchCardsByIds } = await import('./scryfall.js');
-    const cards = await fetchCardsByIds(['abc', 'def']);
-    expect(cards.map((c) => c.id)).toEqual(['abc', 'def']);
+    const cards = await fetchCardsByIds([CARD_ID, CARD_ID2]);
+    expect(cards.map((c) => c.id)).toEqual([CARD_ID, CARD_ID2]);
   });
 
   test('POSTs identifiers as JSON to the collection endpoint', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: [rawCard({ id: 'abc' })] }));
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: [rawCard()] }));
     vi.stubGlobal('fetch', fetchMock);
 
     const { fetchCardsByIds } = await import('./scryfall.js');
-    await fetchCardsByIds(['abc']);
+    await fetchCardsByIds([CARD_ID]);
 
     const [url, opts] = fetchMock.mock.calls[0];
     expect(url).toBe('https://api.scryfall.com/cards/collection');
     expect(opts.method).toBe('POST');
-    expect(JSON.parse(opts.body)).toEqual({ identifiers: [{ id: 'abc' }] });
+    expect(JSON.parse(opts.body)).toEqual({ identifiers: [{ id: CARD_ID }] });
   });
 
   test('returns empty array for empty input without fetching', async () => {
@@ -940,7 +948,7 @@ describe('fetchCardsByIds', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { fetchCardsByIds } = await import('./scryfall.js');
-    const ids = Array.from({ length: 100 }, (_, i) => `id-${i}`);
+    const ids = Array.from({ length: 100 }, (_, i) => fakeId(i + 10));
     const p = fetchCardsByIds(ids);
     await vi.advanceTimersByTimeAsync(2000);
     await p;
@@ -952,7 +960,28 @@ describe('fetchCardsByIds', () => {
   test('throws on non-OK response', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 429 }));
     const { fetchCardsByIds } = await import('./scryfall.js');
-    await expect(fetchCardsByIds(['abc'])).rejects.toThrow('Scryfall request failed (HTTP 429)');
+    await expect(fetchCardsByIds([CARD_ID])).rejects.toThrow('Scryfall request failed (HTTP 429)');
+  });
+
+  test('skips non-UUID ids and does not send them to Scryfall', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: [rawCard()] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchCardsByIds } = await import('./scryfall.js');
+    await fetchCardsByIds([CARD_ID, '2xm-boar-treasure-token', 'blb-fish-iridescent-vinelasher']);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.identifiers).toEqual([{ id: CARD_ID }]);
+  });
+
+  test('returns empty array without fetching when all ids are non-UUID', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchCardsByIds } = await import('./scryfall.js');
+    const result = await fetchCardsByIds(['2xm-boar-treasure-token']);
+    expect(result).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

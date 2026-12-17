@@ -1,5 +1,5 @@
 import { makeCard } from '../test/fixtures.js';
-import { buildMoxfieldCsv, buildMoxfieldList } from './moxfield.js';
+import { buildMoxfieldCsv, buildMoxfieldList, parseMoxfieldCsv } from './moxfield.js';
 
 const CARDS = [
   makeCard({ id: 'a', name: 'Zurgo', number: '12' }),
@@ -53,6 +53,66 @@ describe('buildMoxfieldCsv', () => {
     ]);
     expect(csv).toContain('"1","1","Arrow","ktk"');
     expect(csv).toContain('"2","2","Mist","eld"');
+  });
+});
+
+describe('parseMoxfieldCsv', () => {
+  test('returns empty array for header-only CSV', () => {
+    expect(parseMoxfieldCsv(HEADER)).toEqual([]);
+  });
+
+  test('parses a regular non-foil row', () => {
+    const csv =
+      HEADER +
+      '\n"2","2","Arrow","ktk","Near Mint","English","","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)).toEqual([
+      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false },
+    ]);
+  });
+
+  test('parses a foil row', () => {
+    const csv =
+      HEADER +
+      '\n"1","1","Arrow","ktk","Near Mint","English","foil","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)).toEqual([
+      { name: 'Arrow', setCode: 'ktk', count: 1, foil: true },
+    ]);
+  });
+
+  test('lowercases the set code', () => {
+    const csv =
+      HEADER +
+      '\n"1","1","Arrow","KTK","Near Mint","English","","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)[0].setCode).toBe('ktk');
+  });
+
+  test('parses multiple rows across sets', () => {
+    const csv =
+      HEADER +
+      '\n"2","2","Arrow","ktk","Near Mint","English","","","","","False","False",""' +
+      '\n"1","1","Zurgo","eld","Near Mint","English","foil","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)).toEqual([
+      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false },
+      { name: 'Zurgo', setCode: 'eld', count: 1, foil: true },
+    ]);
+  });
+
+  test('handles card names with commas', () => {
+    const csv =
+      HEADER +
+      '\n"1","1","Foo, Bar","ktk","Near Mint","English","","","","","False","False",""';
+    expect(parseMoxfieldCsv(csv)).toEqual([
+      { name: 'Foo, Bar', setCode: 'ktk', count: 1, foil: false },
+    ]);
+  });
+
+  test('round-trips with buildMoxfieldCsv', () => {
+    const cards = [makeCard({ id: 'a', name: 'Arrow', number: '3' })];
+    const csv = buildMoxfieldCsv([{ cards, collection: { a: { qty: 2, foil: 1 } } }]);
+    expect(parseMoxfieldCsv(csv)).toEqual([
+      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false },
+      { name: 'Arrow', setCode: 'ktk', count: 1, foil: true },
+    ]);
   });
 });
 

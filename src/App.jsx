@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import MenuBar from './components/MenuBar.jsx';
 import AllCardsView from './components/AllCardsView.jsx';
 import SellModal from './components/SellModal.jsx';
@@ -6,8 +6,8 @@ import SetTracker from './components/SetTracker.jsx';
 import { withQuantity } from './lib/collection.js';
 import { usePersistedConfig } from './lib/hooks.js';
 import { fetchCKPrices } from './lib/cardkingdom.js';
-import { refreshBulkDataIfStale } from './lib/scryfall.js';
-import { buildMoxfieldCsv } from './lib/moxfield.js';
+import { fetchSetCards, refreshBulkDataIfStale } from './lib/scryfall.js';
+import { buildMoxfieldCsv, parseMoxfieldCsv } from './lib/moxfield.js';
 import {
   closeSet as closeSetState,
   minimizeSet,
@@ -16,6 +16,7 @@ import {
   restoreSet,
 } from './lib/windowState.js';
 import {
+  clearAllCollections,
   deleteCards,
   loadCards,
   loadCollection,
@@ -25,6 +26,7 @@ import {
 } from './lib/storage.js';
 
 export default function App() {
+  const importFileRef = useRef(null);
   const [theme, setTheme] = usePersistedConfig('theme', 'light');
   const [openSets, setOpenSets] = useState(null);
   const [recentSets, setRecentSets] = useState([{ code: 'ktk', name: 'Khans of Tarkir' }]);
@@ -35,10 +37,11 @@ export default function App() {
   const [ckPrices, setCkPrices] = useState(null);
   const [ckTokenItems, setCkTokenItems] = useState([]);
   const [showCKTools, setShowCKTools] = usePersistedConfig('showCKTools', false);
-  const [showAllCards, setShowAllCards] = useState(false);
-  const [allCardsMinimized, setAllCardsMinimized] = useState(false);
+  const [showAllCards, setShowAllCards] = usePersistedConfig('showAllCards', false);
+  const [allCardsMinimized, setAllCardsMinimized] = usePersistedConfig('allCardsMinimized', false);
   const [pricesLoading, setPricesLoading] = useState(false);
   const [showSellModal, setShowSellModal] = usePersistedConfig('showSellModal', false);
+  const [importing, setImporting] = useState(false);
 
   function refreshCKPrices() {
     fetchCKPrices()
@@ -118,6 +121,89 @@ export default function App() {
     URL.revokeObjectURL(url);
   }
 
+  async function handleImportCsv(csvText) {
+    const rows = parseMoxfieldCsv(csvText);
+    const bySet = {};
+    for (const row of rows) {
+      (bySet[row.setCode] ??= []).push(row);
+    }
+    if (Object.keys(bySet).length === 0) return;
+
+    // Phase 1: Fetch card catalogs and build new collections before touching the DB.
+    // If a set's catalog can't be loaded, preserve its existing collection rather
+    // than losing it when we wipe everything.
+    const newCollections = {};
+    const failedSets = new Set();
+
+    for (const [setCode, setRows] of Object.entries(bySet)) {
+      let cards;
+      try {
+        cards = await fetchSetCards(setCode);
+      } catch {
+        failedSets.add(setCode);
+        continue;
+      }
+      if (!cards?.length) {
+        failedSets.add(setCode);
+        continue;
+      }
+
+      const nameMap = new Map(cards.map((c) => [c.name.toLowerCase(), c.id]));
+      const collection = {};
+      for (const row of setRows) {
+        const cardId = nameMap.get(row.name.toLowerCase());
+        if (!cardId) continue;
+        const entry = collection[cardId] ?? {};
+        if (row.foil) {
+          collection[cardId] = { ...entry, foil: (entry.foil ?? 0) + row.count };
+        } else {
+          collection[cardId] = { ...entry, qty: (entry.qty ?? 0) + row.count };
+        }
+      }
+      newCollections[setCode] = collection;
+    }
+
+    // Phase 2: Save existing data for sets that couldn't be fetched.
+    const preserved = {};
+    for (const setCode of failedSets) {
+      preserved[setCode] = await loadCollection(setCode);
+    }
+
+    // Phase 3: Wipe and replace.
+    await clearAllCollections();
+    for (const [setCode, collection] of Object.entries(newCollections)) {
+      await saveCollection(setCode, collection);
+    }
+    for (const [setCode, collection] of Object.entries(preserved)) {
+      await saveCollection(setCode, collection);
+    }
+
+    setCollectionVersions((v) => {
+      const next = { ...v };
+      for (const set of openSets ?? []) {
+        next[set.code] = (next[set.code] ?? 0) + 1;
+      }
+      return next;
+    });
+  }
+
+  function handleImportCsvClick() {
+    importFileRef.current?.click();
+  }
+
+  async function handleImportFileChange(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setImporting(true);
+    try {
+      const text = await file.text();
+      await handleImportCsv(text);
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function handleAddCard(setCode, cardId) {
     const current = await loadCollection(setCode);
     const newQty = (current[cardId]?.qty ?? 0) + 1;
@@ -161,6 +247,13 @@ export default function App() {
 
   return (
     <div className={`app-root ${theme}`}>
+      <input
+        ref={importFileRef}
+        type="file"
+        accept=".csv"
+        style={{ display: 'none' }}
+        onChange={handleImportFileChange}
+      />
       <MenuBar
         theme={theme}
         onThemeChange={setTheme}
@@ -168,6 +261,7 @@ export default function App() {
         onOpenSet={handleOpenSet}
         activeSet={activeSet}
         onRefreshSet={handleRefreshSet}
+        onImportCsv={handleImportCsvClick}
         onExportCsv={handleExportCsv}
         onExportSellCsv={handleExportSellCsv}
         onViewAllCards={handleViewAllCards}
@@ -236,6 +330,16 @@ export default function App() {
             onMinimize={() => setAllCardsMinimized(true)}
             onRestore={() => setAllCardsMinimized(false)}
           />
+        )}
+        {importing && (
+          <div className="modal-overlay">
+            <div className="dialog" role="status">
+              <div className="dialog-body" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', padding: '32px 16px' }}>
+                <span className="loading-spinner" aria-hidden="true" />
+                <span>Importing collection…</span>
+              </div>
+            </div>
+          </div>
         )}
         {showSellModal && (
           <SellModal

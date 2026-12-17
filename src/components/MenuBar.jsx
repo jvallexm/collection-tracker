@@ -20,6 +20,7 @@ export default function MenuBar({
   onViewAllCards,
   activeSet = null,
   onRefreshSet,
+  onImportCsv,
   onExportCsv,
   onExportSellCsv,
   showCKTools = true,
@@ -485,11 +486,22 @@ export default function MenuBar({
                 <button
                   className="menu-dropdown-item"
                   onClick={() => {
+                    onImportCsv?.();
+                    setOpenMenu(null);
+                  }}
+                >
+                  Import CSV
+                </button>
+              </li>
+              <li>
+                <button
+                  className="menu-dropdown-item"
+                  onClick={() => {
                     onExportCsv?.();
                     setOpenMenu(null);
                   }}
                 >
-                  CSV
+                  Export CSV
                 </button>
               </li>
               <li>
