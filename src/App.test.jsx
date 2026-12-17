@@ -470,13 +470,16 @@ describe('App Export Collection', () => {
     });
   });
 
-  test('clicking Export CSV loads cards and collection for each open set', async () => {
+  test('clicking Export CSV loads cards and collection for all saved sets', async () => {
+    loadAllCollectionKeys.mockResolvedValue(['ktk', 'eld']);
     await renderApp();
     fireEvent.click(screen.getByText('Export Collection'));
     fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await act(async () => {});
     expect(loadCards).toHaveBeenCalledWith('ktk');
+    expect(loadCards).toHaveBeenCalledWith('eld');
     expect(loadCollection).toHaveBeenCalledWith('ktk');
+    expect(loadCollection).toHaveBeenCalledWith('eld');
   });
 
   test('clicking Export CSV triggers a file download', async () => {
@@ -499,22 +502,14 @@ describe('App Export Collection', () => {
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
   });
 
-  test('clicking Export CSV before openSets resolves falls back to empty array', async () => {
-    let resolveOpenSets;
-    loadConfig.mockImplementation((key) => {
-      if (key === 'openSets')
-        return new Promise((r) => {
-          resolveOpenSets = r;
-        });
-      return Promise.resolve(null);
-    });
-    render(<App />);
-    // Export before openSets config resolves — openSets is null
+  test('clicking Export CSV exports sets not currently open', async () => {
+    loadAllCollectionKeys.mockResolvedValue(['eld']);
+    await renderApp();
     fireEvent.click(screen.getByText('Export Collection'));
     fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await act(async () => {});
-    expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
-    resolveOpenSets(null);
+    expect(loadCards).toHaveBeenCalledWith('eld');
+    expect(loadCollection).toHaveBeenCalledWith('eld');
   });
 });
 
@@ -1085,5 +1080,28 @@ describe('App Import CSV', () => {
     triggerFileImport(CSV_HEADER);
     await act(async () => {});
     expect(clearAllCollections).not.toHaveBeenCalled();
+  });
+
+  test('matches imported card by collector number when provided', async () => {
+    const BOLT_ALT = { ...BOLT, id: 'bolt-alt', number: '99' };
+    fetchSetCards.mockResolvedValue([BOLT, BOLT_ALT]);
+    const csvWithNumber =
+      CSV_HEADER +
+      '\n"1","1","Lightning Bolt","ktk","Near Mint","English","","","","1","False","False",""';
+    await renderApp();
+    triggerFileImport(csvWithNumber);
+    await act(async () => {});
+    expect(saveCollection).toHaveBeenCalledWith('ktk', { bolt: { qty: 1 } });
+  });
+
+  test('falls back to name matching when collector number does not match', async () => {
+    fetchSetCards.mockResolvedValue([BOLT]);
+    const csvNoNumber =
+      CSV_HEADER +
+      '\n"1","1","Lightning Bolt","ktk","Near Mint","English","","","","","False","False",""';
+    await renderApp();
+    triggerFileImport(csvNoNumber);
+    await act(async () => {});
+    expect(saveCollection).toHaveBeenCalledWith('ktk', { bolt: { qty: 1 } });
   });
 });

@@ -21,8 +21,8 @@ describe('buildMoxfieldCsv', () => {
     expect(csv).toBe(
       HEADER +
         '\n' +
-        '"2","2","Arrow","ktk","Near Mint","English","","","","","False","False",""\n' +
-        '"1","1","Zurgo","ktk","Near Mint","English","","","","","False","False",""',
+        '"2","2","Arrow","ktk","Near Mint","English","","","","3","False","False",""\n' +
+        '"1","1","Zurgo","ktk","Near Mint","English","","","","12","False","False",""',
     );
   });
 
@@ -31,7 +31,7 @@ describe('buildMoxfieldCsv', () => {
     expect(csv).toBe(
       HEADER +
         '\n' +
-        '"2","2","Arrow","ktk","Near Mint","English","foil","","","","False","False",""',
+        '"2","2","Arrow","ktk","Near Mint","English","foil","","","3","False","False",""',
     );
   });
 
@@ -40,8 +40,8 @@ describe('buildMoxfieldCsv', () => {
     expect(csv).toBe(
       HEADER +
         '\n' +
-        '"3","3","Arrow","ktk","Near Mint","English","","","","","False","False",""\n' +
-        '"1","1","Arrow","ktk","Near Mint","English","foil","","","","False","False",""',
+        '"3","3","Arrow","ktk","Near Mint","English","","","","3","False","False",""\n' +
+        '"1","1","Arrow","ktk","Near Mint","English","foil","","","3","False","False",""',
     );
   });
 
@@ -51,8 +51,14 @@ describe('buildMoxfieldCsv', () => {
       { cards: CARDS, collection: { b: { qty: 1 } } },
       { cards: SET2, collection: { d: { qty: 2 } } },
     ]);
-    expect(csv).toContain('"1","1","Arrow","ktk"');
-    expect(csv).toContain('"2","2","Mist","eld"');
+    expect(csv).toContain('"1","1","Arrow","ktk","Near Mint","English","","","","3"');
+    expect(csv).toContain('"2","2","Mist","eld","Near Mint","English","","","","5"');
+  });
+
+  test('includes collector number in each row', () => {
+    const cards = [makeCard({ id: 'x', name: 'Sol Ring', number: '263', set: 'CMR' })];
+    const csv = buildMoxfieldCsv([{ cards, collection: { x: { qty: 1 } } }]);
+    expect(csv).toContain('"1","1","Sol Ring","cmr","Near Mint","English","","","","263","False","False",""');
   });
 });
 
@@ -66,7 +72,7 @@ describe('parseMoxfieldCsv', () => {
       HEADER +
       '\n"2","2","Arrow","ktk","Near Mint","English","","","","","False","False",""';
     expect(parseMoxfieldCsv(csv)).toEqual([
-      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false },
+      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false, collectorNumber: '' },
     ]);
   });
 
@@ -75,7 +81,7 @@ describe('parseMoxfieldCsv', () => {
       HEADER +
       '\n"1","1","Arrow","ktk","Near Mint","English","foil","","","","False","False",""';
     expect(parseMoxfieldCsv(csv)).toEqual([
-      { name: 'Arrow', setCode: 'ktk', count: 1, foil: true },
+      { name: 'Arrow', setCode: 'ktk', count: 1, foil: true, collectorNumber: '' },
     ]);
   });
 
@@ -86,14 +92,28 @@ describe('parseMoxfieldCsv', () => {
     expect(parseMoxfieldCsv(csv)[0].setCode).toBe('ktk');
   });
 
+  test('parses collector number from row', () => {
+    const csv =
+      HEADER +
+      '\n"1","1","Arrow","ktk","Near Mint","English","","","","3","False","False",""';
+    expect(parseMoxfieldCsv(csv)[0].collectorNumber).toBe('3');
+  });
+
+  test('parses non-numeric collector numbers', () => {
+    const csv =
+      HEADER +
+      '\n"1","1","Foo","sld","Near Mint","English","foil","","","1492★","False","False",""';
+    expect(parseMoxfieldCsv(csv)[0].collectorNumber).toBe('1492★');
+  });
+
   test('parses multiple rows across sets', () => {
     const csv =
       HEADER +
       '\n"2","2","Arrow","ktk","Near Mint","English","","","","","False","False",""' +
       '\n"1","1","Zurgo","eld","Near Mint","English","foil","","","","False","False",""';
     expect(parseMoxfieldCsv(csv)).toEqual([
-      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false },
-      { name: 'Zurgo', setCode: 'eld', count: 1, foil: true },
+      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false, collectorNumber: '' },
+      { name: 'Zurgo', setCode: 'eld', count: 1, foil: true, collectorNumber: '' },
     ]);
   });
 
@@ -102,7 +122,7 @@ describe('parseMoxfieldCsv', () => {
       HEADER +
       '\n"1","1","Foo, Bar","ktk","Near Mint","English","","","","","False","False",""';
     expect(parseMoxfieldCsv(csv)).toEqual([
-      { name: 'Foo, Bar', setCode: 'ktk', count: 1, foil: false },
+      { name: 'Foo, Bar', setCode: 'ktk', count: 1, foil: false, collectorNumber: '' },
     ]);
   });
 
@@ -110,8 +130,8 @@ describe('parseMoxfieldCsv', () => {
     const cards = [makeCard({ id: 'a', name: 'Arrow', number: '3' })];
     const csv = buildMoxfieldCsv([{ cards, collection: { a: { qty: 2, foil: 1 } } }]);
     expect(parseMoxfieldCsv(csv)).toEqual([
-      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false },
-      { name: 'Arrow', setCode: 'ktk', count: 1, foil: true },
+      { name: 'Arrow', setCode: 'ktk', count: 2, foil: false, collectorNumber: '3' },
+      { name: 'Arrow', setCode: 'ktk', count: 1, foil: true, collectorNumber: '3' },
     ]);
   });
 });

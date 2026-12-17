@@ -22,7 +22,7 @@ export function parseMoxfieldCsv(csvText) {
     const name = cols[2];
     const setCode = cols[3].toLowerCase();
     if (!name || !setCode) continue;
-    results.push({ name, setCode, count, foil: cols[6].toLowerCase() === 'foil' });
+    results.push({ name, setCode, count, foil: cols[6].toLowerCase() === 'foil', collectorNumber: cols[9] ?? '' });
   }
   return results;
 }
@@ -38,8 +38,8 @@ const CSV_HEADER =
  * @param {string} foil - Empty string for nonfoil, "foil" for foil.
  * @returns {string} CSV row string.
  */
-function csvRow(count, name, edition, foil) {
-  return `"${count}","${count}","${name}","${edition.toLowerCase()}","Near Mint","English","${foil}","","","","False","False",""`;
+function csvRow(count, name, edition, foil, number) {
+  return `"${count}","${count}","${name}","${edition.toLowerCase()}","Near Mint","English","${foil}","","","${number}","False","False",""`;
 }
 
 /**
@@ -53,8 +53,8 @@ export function buildMoxfieldCsv(allSetsData) {
     for (const card of sortCards(cards, 'name', 1)) {
       const entry = collection[card.id];
       if (!entry) continue;
-      if (entry.qty > 0) rows.push(csvRow(entry.qty, card.name, card.set, ''));
-      if (entry.foil > 0) rows.push(csvRow(entry.foil, card.name, card.set, 'foil'));
+      if (entry.qty > 0) rows.push(csvRow(entry.qty, card.name, card.set, '', card.number));
+      if (entry.foil > 0) rows.push(csvRow(entry.foil, card.name, card.set, 'foil', card.number));
     }
   }
   return rows.join('\n');

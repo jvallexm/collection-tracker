@@ -18,6 +18,7 @@ import {
 import {
   clearAllCollections,
   deleteCards,
+  loadAllCollectionKeys,
   loadCards,
   loadCollection,
   loadConfig,
@@ -105,10 +106,11 @@ export default function App() {
   }
 
   async function handleExportCsv() {
+    const allKeys = await loadAllCollectionKeys();
     const allSetsData = await Promise.all(
-      (openSets ?? []).map(async (set) => ({
-        cards: (await loadCards(set.code)) ?? [],
-        collection: await loadCollection(set.code),
+      allKeys.map(async (code) => ({
+        cards: (await loadCards(code)) ?? [],
+        collection: await loadCollection(code),
       })),
     );
     const csv = buildMoxfieldCsv(allSetsData);
@@ -148,10 +150,13 @@ export default function App() {
         continue;
       }
 
+      const numberMap = new Map(cards.map((c) => [c.number, c.id]));
       const nameMap = new Map(cards.map((c) => [c.name.toLowerCase(), c.id]));
       const collection = {};
       for (const row of setRows) {
-        const cardId = nameMap.get(row.name.toLowerCase());
+        const cardId =
+          (row.collectorNumber && numberMap.get(row.collectorNumber)) ||
+          nameMap.get(row.name.toLowerCase());
         if (!cardId) continue;
         const entry = collection[cardId] ?? {};
         if (row.foil) {
